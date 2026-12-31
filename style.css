@@ -1,0 +1,29 @@
+/* Shipping text under each card's "incl." price, made to look like Vinted's own
+   card text. content.js puts it in data attributes. */
+[data-testid="grid-item"] [data-vpf-label]::after {
+  content: attr(data-vpf-label);
+  display: block;
+  /* Always two lines, so cards keep their height as prices arrive. */
+  height: 32px; overflow: hidden;
+  white-space: pre; text-overflow: ellipsis;
+  font-family: inherit; font-size: 12px; font-weight: 375; line-height: 16px;
+  letter-spacing: normal; text-align: left; color: #5a6566;
+}
+[data-testid="grid-item"] [data-vpf-state="free"]::after { color: #007782; }
+
+/* Over the limit: everything on the card fades except the shipping text, which
+   says why. Only the branches beside the path to it are faded, because a child
+   cannot undo its parent's opacity. Pointing at a card or tabbing to it simply
+   stops the fading, so nothing Vinted hides is ever forced into view. High-contrast
+   mode never fades, since that makes text unreadable, and marks the text instead. */
+@media not (forced-colors: active) {
+  [data-testid="grid-item"][data-vpf-dim]:not(:hover, :has(:focus-visible)) > :not([data-vpf-label], :has([data-vpf-label])),
+  [data-testid="grid-item"][data-vpf-dim]:not(:hover, :has(:focus-visible)) :is([data-vpf-label], :has([data-vpf-label])) > :not([data-vpf-label], :has([data-vpf-label])) {
+    opacity: .35;
+  }
+}
+@media (forced-colors: active) {
+  [data-testid="grid-item"][data-vpf-dim] [data-vpf-label]::after {
+    border-left: 2px dashed CanvasText; padding-left: 4px;
+  }
+}

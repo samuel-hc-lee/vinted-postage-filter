@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Postage Filter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon.svg" alt="" width="32" height="32">
+    <h1>Postage Filter</h1>
+  </header>
+  <main>
+    <p class="notice" id="paused" role="status" hidden>Paused: wait a few minutes, then press Try again under Shipping on Vinted.</p>
+    <p class="notice bad" id="problem" role="alert" hidden></p>
+
+    <div class="field">
+      <label for="max">Maximum</label>
+      <input type="text" id="max" inputmode="decimal" autocomplete="off" placeholder="$" disabled>
+      <p class="hint" id="hint">Shipping only. Empty means no limit.</p>
+      <p class="hint bad" id="error" role="alert" hidden>Enter 0 or more, without the $ sign. No limit is applied.</p>
+    </div>
+
+    <label class="row">
+      <span>
+        <span class="title" id="free-title">Free shipping only</span>
+      </span>
+      <input type="checkbox" id="free" aria-labelledby="free-title" disabled>
+    </label>
+
+    <label class="row">
+      <span>
+        <span class="title" id="zero-title">Count “from $0.00” as free</span>
+        <span class="about" id="zero-about">Otherwise the usual price counts</span>
+      </span>
+      <input type="checkbox" id="zero" aria-labelledby="zero-title" aria-describedby="zero-about" disabled>
+    </label>
+
+    <label class="row">
+      <span>
+        <span class="title" id="slow-title">Slow mode</span>
+        <span class="about" id="slow-about">Asks Vinted less often, so prices take longer to appear</span>
+      </span>
+      <input type="checkbox" id="slow" aria-labelledby="slow-title" aria-describedby="slow-about" disabled>
+    </label>
+
+    <label class="row">
+      <span>
+        <span class="title" id="on-title">Show shipping prices</span>
+        <span class="about" id="on-about">Off also stops dimming</span>
+      </span>
+      <input type="checkbox" id="on" aria-labelledby="on-title" aria-describedby="on-about" disabled>
+    </label>
+
+    <div class="action" id="search">
+      <a href="https://www.vinted.com.au/catalog" target="_blank" rel="noreferrer">Search Vinted</a>
+    </div>
+  </main>
+  <footer>
+    <p>Not made by Vinted · <span id="version"></span></p>
+    <p>Vinted's terms don't allow tools like this. Use at your own risk.</p>
+  </footer>
+  <script src="core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
