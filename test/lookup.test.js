@@ -63,7 +63,7 @@ function world({ locks = true, events = true } = {}) {
   }
 
   // A new tab (or a reloaded one) on the same browser profile.
-  w.tab = async ({ ids = ['1', '2', '3', '4', '5', '6'], start = true } = {}) => {
+  w.tab = async ({ ids = ['1', '2', '3', '4', '5', '6'], start = true, viewer } = {}) => {
     const t = { visible: () => true, closed: false, listeners: [], ids, picks: [], changes: 0, active: true, broken: false };
     const never = new Promise(() => {});
     const op = (fn) => () => {
@@ -155,7 +155,7 @@ function world({ locks = true, events = true } = {}) {
     });
     w.tabs.push(t);
     if (start) {
-      await t.lookup.start();
+      await t.lookup.start(viewer);
       t.lookup.wake();
       await flush();
     }
@@ -372,6 +372,93 @@ test('says when cards on screen are waiting for the limit, and not otherwise', a
   t.lookup.wake();
   await w.advance(5000);
   assert.equal(t.lookup.resting, false);
+});
+
+test('prices from before a login or logout are never used after it', async () => {
+  const w = world();
+  w.respond = () => reply(200, body('5.65', '0'));
+  const out = await w.tab({ viewer: 'out' });
+  await w.advance(1000);
+  assert.equal(out.lookup.get('1').standard, true);
+  w.close(out);
+  // Still logged out: the saved prices do.
+  w.close(await w.tab({ viewer: 'out' }));
+  await w.advance(1000);
+  assert.equal(w.log.length, 6);
+  // Logged in: asked again, and right.
+  w.respond = () => reply(200, body('5.65', '2.49'));
+  const t = await w.tab({ viewer: 'in' });
+  assert.equal(t.lookup.has('1'), false);
+  await w.advance(1000);
+  assert.deepEqual(copy(t.lookup.get('1')), { kind: 'price', price: 2.49, standard: false });
+  assert.equal(w.store['item:1'].info.price, 2.49);
+  assert.equal(w.log.length, 12);
+  assertLimited(w);
+});
+
+test('prices saved by older versions are dropped once', async () => {
+  const w = world();
+  w.store = { settings: { ...ON, max: 7 }, 'item:1': { info: { kind: 'price', price: 5.65, standard: true }, t: w.now - 1000 } };
+  const t = await w.tab({ ids: ['1'], viewer: 'in' });
+  await w.advance(1000);
+  assert.equal(t.lookup.get('1').price, 9);
+  assert.equal(t.lookup.settings.max, 7);
+  w.close(t);
+  await w.tab({ ids: ['1'], viewer: 'in' });
+  await w.advance(1000);
+  assert.equal(w.log.length, 1);
+});
+
+test('logging in part-way through a batch, with another tab open: no old price survives', async () => {
+  for (const at of [0, 100, 299, 300, 350, 700]) {
+    const w = world();
+    let price = '0';
+    w.respond = () => reply(200, body('5.65', price));
+    const a = await w.tab({ ids: many(30), viewer: 'out' });
+    const b = await w.tab({ ids: many(30), viewer: 'out' });
+    await w.advance(at);
+    price = '2.49';
+    a.lookup.setViewer('in');
+    await w.advance(130000);
+    for (const t of [a, b]) for (const id of many(30)) {
+      assert.equal(t.lookup.get(id)?.price, 2.49, `item ${id} at ${at}`);
+    }
+    assert.ok(many(30).every((id) => w.store[`item:${id}`].info.price === 2.49));
+    assertLimited(w);
+  }
+});
+
+test('logging in while answers are on their way, with one tab: they are dropped', async () => {
+  const w = world();
+  let price = '0';
+  w.respond = () => reply(200, body('5.65', price));
+  const t = await w.tab({ viewer: 'out' });
+  await w.advance(100);        // asked, not yet answered
+  price = '2.49';
+  t.lookup.setViewer('in');
+  await w.advance(5000);
+  for (const id of many(6)) assert.equal(t.lookup.get(id)?.price, 2.49, `item ${id}`);
+  assert.equal(w.log.length, 12);
+  assertLimited(w);
+});
+
+test('logging in and out over and over never beats the limit or lifts a refusal', async () => {
+  const w = world();
+  const t = await w.tab({ ids: many(200), viewer: 'out' });
+  for (let i = 0; i < 100; i++) {
+    t.lookup.setViewer(i % 2 ? 'out' : 'in');
+    await w.advance(900);
+  }
+  assertLimited(w);
+  w.respond = () => reply(429, '');
+  await w.advance(70000);
+  assert.equal(t.lookup.stopReason, 'refused');
+  const count = w.log.length;
+  t.lookup.setViewer(t.lookup.stopReason && 'in');
+  t.lookup.setViewer('out');
+  await w.advance(120000);
+  assert.equal(t.lookup.stopReason, 'refused');
+  assert.equal(w.log.length, count);
 });
 
 test('works without navigator.locks', async () => {

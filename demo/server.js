@@ -9,6 +9,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 // Loads whatever manifest.json lists, so the mock runs what Chrome runs.
 const listed = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'manifest.json'), 'utf8')).content_scripts[0];
+// ?scenario=loggedin has no log-in button, and $2.49 where a visitor sees $0.00.
 const PRICES = [[5.65, 0], [11.5, 11.5], [6.79, 6.79], [15.2, 15.2], [5.09, 0], [8.95, 8.95], ['free'], [5.65, 5.65], ['pickup'], [22.4, 22.4], [6.79, 0], ['unknown']];
 
 const text = (cls, t, attrs = '') => `<span class="${cls}" ${attrs}>${t}</span>`;
@@ -36,7 +37,7 @@ main{max-width:884px;margin:auto;padding:16px 20px 40px} h1{font:500 22px/28px i
 .incl{display:flex;align-items:baseline;gap:2px;border:0;background:none;padding:0;color:#007782;font-size:14px;line-height:18px} .incl small{font-size:12px}
 @media(max-width:900px){.grid{grid-template-columns:repeat(3,1fr)}} @media(max-width:600px){.grid{grid-template-columns:repeat(2,1fr);gap:8px} main{padding:12px 10px} .filters,.selected{display:none} .phone{display:flex}}
 nav{text-align:center;padding:30px;font-size:18px} nav a{margin:8px}</style></head><body>
-<header>Mock Vinted</header><main><h1>Items</h1>
+<header><span data-testid="header-logo-id">Mock Vinted</span> <small data-testid="header--login-button">Sign up | Log in</small></header><main><h1>Items</h1>
 <div class="filters">${[['catalog', 'Category'], ['size', 'Size'], ['brand', 'Brand'], ['status', 'Condition'], ['color', 'Colour'], ['price', 'Price'], ['material', 'Material'], ['sort_by', 'Sort by']].map(([n, l]) => trigger(n, l)).join('')}</div>
 <div class="selected"><div class="slot"><button class="chip filled" type="button" data-testid="catalog--selected-filter-query-nike hoodie" aria-label="Remove filter: nike hoodie">${text('', 'nike hoodie')}✕</button></div></div>
 <div class="phone"><button class="chip" type="button" data-testid="trigger">${text('', 'Filters')}</button></div>
@@ -60,6 +61,7 @@ document.querySelector('nav').addEventListener('click', async (e) => {
 // between them (or ?rerender=1, every 3 s) throws away the row and builds it again.
 const narrow = matchMedia('(max-width: 600px)');
 const both = { row: document.querySelector('.filters').outerHTML + document.querySelector('.selected').outerHTML, phone: document.querySelector('.phone').outerHTML };
+if (location.search.includes('loggedin')) document.querySelector('[data-testid="header--login-button"]').remove();
 const layout = () => {
   document.querySelectorAll('.filters, .selected, .phone').forEach((e) => e.remove());
   document.querySelector('h1').insertAdjacentHTML('afterend', narrow.matches ? both.phone : both.row);
@@ -95,12 +97,13 @@ window.chrome = { storage: {
 </script>${listed().js.map((f) => `<script src="/${f}"></script>`).join('')}</body></html>`;
 
 // Same shape as the real price address.
-function item(id) {
+function item(id, loggedIn) {
   const p = PRICES[(id % 1000) % PRICES.length];
   if (p[0] === 'unknown') return '{}';
   if (p[0] === 'pickup') return '{"services":{"pickup_only":true,"shipping":null}}';
   const free = p[0] === 'free';
-  const [o, f] = free ? [5.65, 0] : p;
+  let [o, f] = free ? [5.65, 0] : p;
+  if (loggedIn && !free && f === 0) f = 2.49;
   const aud = (n) => ({ amount: String(n), currency_code: 'AUD' });
   return JSON.stringify({ services: { pickup_only: false, shipping: { original_price: aud(o), final_price: aud(f),
     pricing_rule: { additional_info: { multiple_shipping_options_available: !free } } } } });
@@ -124,6 +127,6 @@ const handler = (req, res) => {
   if (!id) return send(404, 'text/plain', 'not found');
   const from = new URL(req.headers.referer || 'http://localhost').searchParams.get('scenario');
   setTimeout(() => from === 'offline' ? req.socket.destroy() : from === 'blocked' ? send(429, 'text/plain', 'slow down')
-    : send(200, 'application/json', from === 'unreadable' ? '{}' : item(Number(id))), 600);
+    : send(200, 'application/json', from === 'unreadable' ? '{}' : item(Number(id), from === 'loggedin')), 600);
 };
 for (let port = 8931; port <= 8938; port++) http.createServer(handler).listen(port, '127.0.0.1');

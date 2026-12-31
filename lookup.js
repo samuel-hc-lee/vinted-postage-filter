@@ -37,6 +37,9 @@ globalThis.VPFLookup = (() => {
     let again = false;
     let resting = false;      // cards on screen are waiting for the limit
     let painting = null;
+    let viewer = null;        // 'in' or 'out' of a Vinted account; prices differ
+    let era = 0;              // counts logins and logouts, to drop answers from before
+    let forgetting = false;
     let changes = 0;          // user changes, so an older read can't undo them
 
     // True once the extension has been reloaded or removed under this tab.
@@ -64,7 +67,7 @@ globalThis.VPFLookup = (() => {
     };
 
     const canRun = () => started && !gone() && !stopReason() && settings.enabled &&
-      !document.hidden && isActive();
+      !forgetting && !document.hidden && isActive();
 
     async function save(values) {
       try { await chrome.storage.local.set(values); return true; } catch { gone(); return false; }
@@ -79,12 +82,43 @@ globalThis.VPFLookup = (() => {
     }
 
     function adoptItem(id, entry) {
-      if (!VPF.isFresh(entry, Date.now()) || entry.info === undefined) return false;
+      if (forgetting || !VPF.isFresh(entry, Date.now()) || entry.info === undefined) return false;
       const old = known.get(id);
       if (old && (old.t >= entry.t || (!entry.info && has(id)))) return false;
       if (!entry.info) oddItems.add(id);
       known.set(id, entry);
       return true;
+    }
+
+    function forget() {
+      era++;
+      known.clear();
+      oddItems.clear();
+      unreached.clear();
+      failures = repeats = 0;
+    }
+
+    // Vinted gives other prices to someone logged in, such as $2.49 where a visitor
+    // sees "from $0.00". So nothing learned before a login or logout is used after it.
+    async function setViewer(next) {
+      if (!next || next === viewer || gone()) return;
+      viewer = next;
+      let stored;
+      forgetting = true;
+      try {
+        stored = await chrome.storage.local.get(null);
+        if (stored.viewer !== next) {
+          forget();
+          await chrome.storage.local.remove(Object.keys(stored).filter((key) => key.startsWith(PREFIX)));
+          // Last, so that if this is cut short the next page does it again.
+          await chrome.storage.local.set({ viewer: next });
+        }
+      } catch {
+        viewer = null;
+        if (started) storageFailed();
+      }
+      forgetting = false;
+      if (started) { notify(); wake(); }
     }
 
     // Without storage there is no limit, so say why nothing is happening.
@@ -124,6 +158,7 @@ globalThis.VPFLookup = (() => {
         .map(([t, n]) => [Math.min(t, now), n]).filter(([t]) => now - t < WINDOW_MS);
       if (stored.sent?.some?.(([t]) => t > now) && !await save({ sent })) { storageFailed(); return ''; }
       const { slow } = settings;
+      const began = era;
       const free = (slow ? SLOW_LIMIT : LIMIT) - sent.reduce((sum, [, n]) => sum + n, 0);
 
       let wanted;
@@ -159,12 +194,13 @@ globalThis.VPFLookup = (() => {
           else if (!await stamp()) return storageFailed();
         }
       }));
-      await save({ ...found, sent: [...sent, [Date.now(), count - queue.length]] });
+      await save({ ...(began === era ? found : {}), sent: [...sent, [Date.now(), count - queue.length]] });
       notify();
       return more ? 'more' : left || queue.length ? 'wait' : '';
     }
 
     async function lookUp(id, stop, found) {
+      const began = era;
       checking.add(id);
       notifySoon();
       let status = 0, info = null, failed = false, answered = false;
@@ -192,6 +228,8 @@ globalThis.VPFLookup = (() => {
         refused = true;
         stop.abort();         // drop the others that are still on their way
         if (first) await save({ refused: Date.now() });
+      } else if (began !== era) {
+        return;               // priced for whoever was here before
       } else if (failed) {
         if (stop.signal.aborted) return;
         // Not a result, so has() stays false. Skipped so that one item that
@@ -237,6 +275,11 @@ globalThis.VPFLookup = (() => {
     async function onStored(changed, area) {
       if ((area && area !== 'local') || gone()) return;
       let differs = false;
+      if (changed.viewer?.newValue && changed.viewer.newValue !== viewer) {
+        viewer = changed.viewer.newValue;
+        forget();
+        differs = true;
+      }
       for (const [key, { newValue }] of Object.entries(changed)) {
         if (key.startsWith(PREFIX) && adoptItem(key.slice(PREFIX.length), newValue)) differs = true;
       }
@@ -260,8 +303,9 @@ globalThis.VPFLookup = (() => {
       if (differs) { notify(); wake(); }
     }
 
-    async function start() {
+    async function start(who) {
       if (gone()) return;
+      await setViewer(who);
       try { chrome.storage.onChanged?.addListener(onStored); } catch {}
       let stored = {};
       // If this fails, every lookup reads storage again first, and won't fetch.
@@ -318,7 +362,7 @@ globalThis.VPFLookup = (() => {
     }
 
     return {
-      start, wake, retry, setSettings, setCollapsed, has,
+      start, wake, retry, setViewer, setSettings, setCollapsed, has,
       skip: (id) => unreached.has(id),  // pick() passes over these
       get: (id) => (has(id) ? known.get(id).info : null),
       get settings() { return { ...settings }; },

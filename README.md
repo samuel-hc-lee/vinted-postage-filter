@@ -56,10 +56,12 @@ scroll past that, cards say **Waiting to check shipping** for up to a minute.
 | **Shipping not checked** | It couldn't be loaded, or checks are paused (see below). |
 
 - Your limit is compared with **shipping only**, not the total.
+- Vinted can show a different shipping price once you log in. The extension forgets its saved
+  prices and checks again when you log in or out.
 - **Pick-up only** and **Shipping unknown** items are never dimmed.
 - To see a dimmed item clearly, point at it with the mouse or move to it with the Tab key.
-- Prices are remembered for up to 24 hours ("from $0.00" prices for 1 hour), so they can be
-  a little out of date. Open the item to check before you buy.
+- Prices are remembered for up to 24 hours ("from $0.00" and free ones for 1 hour), so they
+  can be a little out of date. Open the item to check before you buy.
 
 ## If it says paused
 It pauses by itself instead of carrying on when something is wrong. Click **Shipping paused**

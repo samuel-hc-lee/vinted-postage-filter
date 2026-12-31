@@ -43,20 +43,22 @@ function card(id, { top = 200, left = 0, incl = '$6.25', covered = false, href, 
 
 // Loads the page with these cards. `known` maps id -> shipping info (or null).
 async function load(cards, { known = {}, skipped = [], checking = [], stopReason = '', settings = {},
-  pathname = '/catalog' } = {}) {
-  const t = { bar: null, dead: false, stopReason, placed: 0, wakes: 0, resting: false, settings: null };
+  pathname = '/catalog', viewer = 'out' } = {}) {
+  const t = { bar: null, dead: false, stopReason, placed: 0, viewer, viewers: [], timers: [], wakes: 0, resting: false, settings: null };
   const state = { enabled: true, max: 10, freeOnly: false, ...settings };
   const info = new Map(Object.entries(known));
   let inView;
   t.info = info;
 
   const context = vm.createContext({
-    URL, setTimeout, clearTimeout,
+    URL, clearTimeout,
+    setTimeout: (f, ms) => (ms === 1000 ? t.timers.push(f) : setTimeout(f, ms)),
     innerWidth: 1000, innerHeight: 800,
     location: { pathname },
     document: {
       body: {},
       querySelectorAll: () => cards,
+      querySelector: (s) => (s.includes('login-button') ? t.viewer === 'out' : t.viewer !== null),
       elementFromPoint: (x, y) => (y < 0 || y >= 800 ? null : cards.find((c) => !c.covered &&
         x >= c.left && x < c.left + 200 && y >= c.top && y < c.top + 300) ?? null),
       addEventListener() {},
@@ -76,7 +78,8 @@ async function load(cards, { known = {}, skipped = [], checking = [], stopReason
       create({ pick, onChange }) {
         Object.assign(t, { pick, change: onChange });
         return {
-          async start() {},
+          async start(who) { t.viewers.push(who); },
+          setViewer: (who) => t.viewers.push(who),
           wake() { t.wakes++; }, retry() {},
           get resting() { return t.resting; },
           setSettings: (next) => Object.assign(state, next),
@@ -128,6 +131,30 @@ test('a card touching the edge counts as on screen, as the observer reports it o
   t.see(cards);
   assert.ok(t.wakes > before);
   assert.deepEqual([...t.pick()].map((p) => p.visible), [true, true]);
+});
+
+test('notices a login on the page, once it has lasted a moment', async () => {
+  const cards = [card('1')];
+  const t = await load(cards);
+  const mutate = () => t.mutate([{ target: { closest: () => true } }]);
+  const later = () => t.timers.splice(0).forEach((f) => f());
+  mutate();
+  assert.deepEqual([t.viewers, t.timers.length], [['out'], 0]);
+  t.viewer = 'in';             // the header is only being rebuilt
+  mutate();
+  t.viewer = 'out';
+  later();
+  assert.deepEqual(t.viewers, ['out']);
+  t.viewer = 'in';
+  mutate();
+  mutate();
+  later();
+  mutate();
+  later();
+  assert.deepEqual(t.viewers, ['out', 'in']);
+  t.viewer = null;             // no header at all says nothing
+  mutate();
+  assert.equal(t.timers.length, 0);
 });
 
 test('cards waiting for the limit say so', async () => {

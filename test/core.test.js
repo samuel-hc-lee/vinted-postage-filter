@@ -92,6 +92,7 @@ test('saved prices: 24 h, but 1 h for "from $0.00" prices', () => {
   assert.equal(isFresh({ t: 0, info: priced(1) }, 24 * H), false);
   assert.equal(isFresh({ t: 0, info: priced(1, true) }, H - 1), true);
   assert.equal(isFresh({ t: 0, info: priced(1, true) }, H), false);
+  assert.equal(isFresh({ t: 0, info: { kind: 'free' } }, H), false);
   assert.equal(isFresh({ t: 10, info: priced(1) }, 0), false);
   assert.equal(isFresh(undefined, 0), false);
 });

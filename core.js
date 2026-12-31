@@ -91,10 +91,9 @@ globalThis.VPF = (() => {
     return `All checked · ${dimmed} dimmed on screen`;
   }
 
-  // "from $0.00" prices are kept briefly: a $0.00 page may show a real price once
-  // the user logs in.
+  // $0.00 prices are kept briefly: they come from offers, which end.
   const isFresh = (entry, now) =>
-    !!entry && now - entry.t >= 0 && now - entry.t < (entry.info?.standard ? HOUR_MS : TTL_MS);
+    !!entry && now - entry.t >= 0 && now - entry.t < (entry.info?.standard || entry.info?.kind === 'free' ? HOUR_MS : TTL_MS);
 
   return { itemId, parseShipping, parseMoney, stateOf, label, pending, overLimit, parseMax, isBadMax,
     compareCards, progress, isFresh };

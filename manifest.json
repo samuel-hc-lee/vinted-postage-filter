@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Postage Filter for Vinted Australia",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Shows shipping cost on search results at vinted.com.au and dims items over your limit.",
   "permissions": [
     "storage"

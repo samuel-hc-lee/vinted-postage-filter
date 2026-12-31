@@ -14,6 +14,11 @@
   const idOf = (link) => (link ? VPF.itemId(link.href) : null);
   const spotOf = (card) => card.querySelector(BREAKDOWN);
 
+  // Whether someone is logged in to Vinted: its header has a "Sign up | Log in"
+  // button only when nobody is. Null while there is no header to go by.
+  const viewer = () => (document.querySelector('[data-testid="header--login-button"]') ? 'out'
+    : document.querySelector('[data-testid="header-logo-id"]') ? 'in' : null);
+
   // Writing only real changes means an idle page sees no mutations from us.
   function set(el, name, value) {
     if (value === null) {
@@ -118,7 +123,23 @@
     lookup.wake();
   });
 
+  // Only a change seen on this page counts: another tab may still show the header
+  // from before. It must last a moment, as the header can be rebuilt.
+  let seen = viewer();
+  let rechecking = null;
+  function checkViewer() {
+    if (rechecking || !viewer() || viewer() === seen) return;
+    rechecking = setTimeout(() => {
+      rechecking = null;
+      const now = viewer();
+      if (!now || now === seen) return;
+      seen = now;
+      lookup.setViewer(now);
+    }, 1000);
+  }
+
   function scan() {
+    checkViewer();
     for (const card of document.querySelectorAll(CARD)) {
       if (!observed.has(card)) { observed.add(card); inView.observe(card); }
     }
@@ -147,13 +168,14 @@
     inView.disconnect();
     changes.disconnect();
     clearTimeout(pending);
+    clearTimeout(rechecking);
     document.removeEventListener('visibilitychange', onVisibility);
     for (const card of document.querySelectorAll(CARD)) show(card, spotOf(card), null, null, null, false);
     bar.destroy();
     bar = null;
   }
 
-  await lookup.start();
+  await lookup.start(seen);
   if (lookup.dead) return;
   bar = VPFBar.create({
     settings: { ...lookup.settings },
